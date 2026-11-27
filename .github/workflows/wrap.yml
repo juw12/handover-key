@@ -1,0 +1,44 @@
+name: Wrap the handover key for one computer
+
+# Hands out the Actions secret HANDOVER_KEY wrapped (RSA-OAEP) for a public key
+# made by `python seal.py keygen`. The result is useless without the matching
+# private key, and the data it unlocks is not in this repository.
+
+on:
+  workflow_dispatch:
+    inputs:
+      public_key:
+        description: "Public key line printed by: python seal.py keygen"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  wrap:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install cryptography
+        run: python -m pip install --quiet "cryptography>=42"
+
+      - name: Wrap
+        env:
+          HANDOVER_KEY: ${{ secrets.HANDOVER_KEY }}
+          PUBLIC_KEY: ${{ inputs.public_key }}
+        run: python seal.py wrap --public-key "$PUBLIC_KEY" --out wrapped-key.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wrapped-key
+          path: wrapped-key.txt
+          retention-days: 3
+          if-no-files-found: error
